@@ -1,0 +1,25 @@
+{
+  "out": "runs/fm_ot_seed1",
+  "scheduler": "cond_ot",
+  "cond": false,
+  "p_uncond": 0.1,
+  "iters": 12000,
+  "batch": 128,
+  "lr": 0.0002,
+  "warmup": 1000,
+  "ema": 0.9995,
+  "base": 32,
+  "mults": [
+    1,
+    2,
+    2
+  ],
+  "num_res": 2,
+  "dropout": 0.1,
+  "log_every": 100,
+  "sample_every": 2000,
+  "save_every": 2000,
+  "device": "auto",
+  "seed": 1,
+  "resume": false
+}
