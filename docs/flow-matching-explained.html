@@ -1,0 +1,948 @@
+<title>Flow Matching, Visually</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single reading column (~68ch) with wider "live figure" panels; every math object keeps one colour across text, equations and figures. */
+:root {
+  --bg: #f3f5f9;
+  --surface: #ffffff;
+  --ink: #111726;
+  --muted: #586275;
+  --rule: #dce1ea;
+  --soft: #e9edf4;
+  --noise: #6250d6;   /* x0 : random noise        */
+  --data: #0e8a62;    /* x1 : real data           */
+  --flow: #d4561f;    /* u_t : true velocity      */
+  --model: #c03a77;   /* v_t : the network's guess */
+  --point: #2a78d6;   /* x_t : a moving point     */
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; /* solver series */
+  --f-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1118; --surface: #151b25; --ink: #e7ebf3; --muted: #9ba5b8; --rule: #273042; --soft: #1c2330;
+    --noise: #9085e9; --data: #2fc48e; --flow: #f07a45; --model: #e86fa3; --point: #5b9cf0;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1118; --surface: #151b25; --ink: #e7ebf3; --muted: #9ba5b8; --rule: #273042; --soft: #1c2330;
+  --noise: #9085e9; --data: #2fc48e; --flow: #f07a45; --model: #e86fa3; --point: #5b9cf0;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--f-body); font-size: 17px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+.col { max-width: 700px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.12; }
+h1 { font-size: clamp(2.4rem, 6vw, 4.2rem); font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.6rem, 3.4vw, 2.2rem); font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.2rem; font-weight: 700; }
+p { margin: 0; }
+a { color: var(--point); }
+.eyebrow { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.2rem; color: var(--muted); max-width: 640px; }
+.mono { font-family: var(--f-mono); font-size: 0.92em; }
+.k-noise, .c-noise { color: var(--noise); fill: var(--noise); }
+.k-data, .c-data { color: var(--data); fill: var(--data); }
+.k-flow, .c-flow { color: var(--flow); fill: var(--flow); }
+.k-model, .c-model { color: var(--model); fill: var(--model); }
+.k-point, .c-point { color: var(--point); fill: var(--point); }
+b.c-noise, b.c-data, b.c-flow, b.c-model, b.c-point { font-weight: 600; }
+
+header.hero { padding-block: 56px 8px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+.hero-text { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.hero-fig { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 820px) { header.hero { grid-template-columns: 1fr; padding-block: 32px 0; } }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.9rem; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 12px; height: 12px; border-radius: 50%; display: inline-block; background: currentColor; }
+
+section { display: flex; flex-direction: column; gap: 22px; padding-top: 28px; border-top: 1px solid var(--rule); }
+.sec-head { display: flex; flex-direction: column; gap: 8px; }
+
+.eq { background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.eq-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.eq-math { overflow-x: auto; overflow-y: hidden; font-size: 1.08rem; min-width: 0; }
+.eq-num { font-family: var(--f-mono); color: var(--muted); font-size: 0.9rem; }
+.eq-words { font-size: 0.98rem; color: var(--ink); border-top: 1px dashed var(--rule); padding-top: 12px; }
+.eq-words strong { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin-right: 6px; }
+
+.fig { background: var(--surface); border: 1px solid var(--rule); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.fig-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.fig-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 760px) { .fig-grid, .fig-grid.two { grid-template-columns: 1fr; } }
+.fig-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: 0.97rem; }
+canvas { width: 100%; display: block; border-radius: 10px; background: var(--soft); }
+canvas.drag { touch-action: none; cursor: crosshair; }
+.fig-title { font-family: var(--f-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.cap { font-size: 0.92rem; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.ctl { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; }
+.ctl label { font-family: var(--f-mono); font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+input[type="range"] { accent-color: var(--point); width: 180px; max-width: 48vw; }
+.val { font-family: var(--f-mono); font-variant-numeric: tabular-nums; min-width: 4.2ch; }
+button, .seg button { font: inherit; font-size: 0.9rem; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--point); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 12px; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; cursor: pointer; }
+
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.ro { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ro .lab { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ro .num { font-family: var(--f-mono); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+
+.note { background: var(--soft); border-radius: 12px; padding: 14px 18px; font-size: 0.97rem; }
+.note b { font-weight: 600; }
+.code { font-family: var(--f-mono); font-size: 0.88rem; background: var(--bg); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: pre; line-height: 1.7; }
+.code .ln { display: block; padding: 0 6px; border-radius: 6px; }
+.code .ln.on { background: var(--soft); }
+.code .cm { color: var(--muted); }
+
+.tbl-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td.n { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; }
+tr.best td { font-weight: 600; }
+
+.chart-wrap { position: relative; }
+.chart-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+.tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-family: var(--f-mono); font-size: 0.78rem; padding: 6px 9px; border-radius: 7px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); }
+details summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
+footer { font-size: 0.9rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="hero-text">
+    <div class="eyebrow">Lipman, Chen, Ben-Hamu, Nickel &amp; Le · ICLR 2023 · arXiv 2210.02747</div>
+    <h1>Flow Matching, visually</h1>
+    <p class="lede">The paper explained for someone with no background. Every equation comes with a picture you can play with.</p>
+    <div class="legend" aria-label="Colour key used on the whole page">
+      <span class="c-noise"><i class="sw"></i><span style="color:var(--ink)">noise <span class="mono">x₀</span></span></span>
+      <span class="c-data"><i class="sw"></i><span style="color:var(--ink)">real data <span class="mono">x₁</span></span></span>
+      <span class="c-point"><i class="sw"></i><span style="color:var(--ink)">moving point <span class="mono">x</span></span></span>
+      <span class="c-flow"><i class="sw"></i><span style="color:var(--ink)">true direction <span class="mono">u</span></span></span>
+      <span class="c-model"><i class="sw"></i><span style="color:var(--ink)">network's guess <span class="mono">v</span></span></span>
+    </div>
+  </div>
+  <div class="hero-fig">
+    <canvas id="hero" aria-label="Animation: a cloud of random dots flows into the shape of the digit 2"></canvas>
+    <div class="controls">
+      <button id="heroPlay" type="button">Pause</button>
+      <span class="cap">time <span class="mono">t</span> = <span class="val" id="heroT">0.00</span></span>
+    </div>
+    <p class="cap">Each dot starts as random noise at t = 0. It follows a learned "wind" until it lands on the shape of a handwritten 2 at t = 1. That is the whole paper in one picture.</p>
+  </div>
+</header>
+
+<div class="col">
+  <h2>Before we start: the one trick that makes this page work</h2>
+  <p>A real MNIST image is a list of <b>784 numbers</b>, one brightness per pixel. Nobody can draw a 784-dimensional space. So on this page every "image" has only <b>2 pixels</b>, which makes each image a <b>dot on a flat sheet</b>: pixel 1 is left–right, pixel 2 is up–down.</p>
+  <p>Our pretend dataset is about 240 dots arranged in the shape of a "2". Think of them as 240 handwritten examples. The question of the paper becomes: <b>how do we produce new dots that land on the "2" shape when all we start from is random dots?</b> Everything you see below works the same way in 784 dimensions, just impossible to draw.</p>
+  <div class="note"><b>The paper's story in one paragraph.</b> Start from random noise. Learn a velocity field (a "wind") that pushes noise towards real data. The paper's new idea is a training method called <b>Flow Matching</b>: instead of simulating the wind during training (slow), it teaches the network using simple <i>straight lines</i> between one noise sample and one real example. It proves this gives the right answer. It shows that the "straight line" choice, called <b>Optimal Transport</b>, trains better and needs <b>fewer steps</b> to generate images than diffusion models.</div>
+  <p>The page follows the paper's own sections: <span class="mono">§2</span> the tools, <span class="mono">§3</span> the training goal, <span class="mono">§3.1–3.2</span> the trick, <span class="mono">§4</span> choosing the path, <span class="mono">§6</span> the experiments and your project.</p>
+</div>
+
+<!-- §2 -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Paper §2 · Preliminaries: Continuous Normalizing Flows</div>
+    <h2>A wind that moves clouds of dots</h2>
+    <p>Three words to learn here.</p>
+    <ul class="plain">
+      <li><b>Probability distribution</b>: think of it as a <i>cloud of dots</i>. Where the cloud is thick, samples are likely. The noise cloud <span class="mono">p₀</span> is a round blob, called the standard Gaussian <span class="mono">𝒩(0, I)</span>. The data cloud <span class="mono">q</span> is the "2".</li>
+      <li><b>Vector field</b> <b class="c-model">vₜ(x)</b>: at every position <span class="mono">x</span> and time <span class="mono">t</span>, an arrow that says "move this way, this fast". That's the wind. In the paper it is a neural network with weights <span class="mono">θ</span>.</li>
+      <li><b>Flow</b> <span class="mono">φₜ(x)</span>: where a dot that started at <span class="mono">x</span> has been blown to by time <span class="mono">t</span>.</li>
+    </ul>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ \frac{d}{dt}\,\phi_t(x) = \VT\big(\phi_t(x)\big), \qquad \phi_0(x) = x \]</div><div class="eq-num">(1) (2)</div></div>
+      <div class="eq-words"><strong>In words</strong>"The speed of a dot right now equals the wind arrow at the place where it is right now." The dot starts where it starts. This kind of equation is called an <b>ODE</b> (ordinary differential equation).</div>
+    </div>
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ p_t = [\phi_t]_{*}\, p_0 \]</div><div class="eq-num">(3)</div></div>
+      <div class="eq-words"><strong>In words</strong>"The cloud at time t is what you get by blowing every dot of the noise cloud with the wind until time t." The little star means "push forward": move every dot and see where the cloud ends up. The sequence of clouds <span class="mono">p₀ → pₜ → p₁</span> is called a <b>probability path</b>.</div>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Play · the wind and the cloud at time t</div>
+    <div class="fig-grid">
+      <canvas id="figField" aria-label="Arrows of the velocity field and the cloud of dots at the chosen time"></canvas>
+      <div class="fig-side">
+        <div class="ctl"><label for="fieldT">time t</label><input type="range" id="fieldT" min="0" max="1" step="0.01" value="0.3"><span class="val" id="fieldTv">0.30</span></div>
+        <div class="controls">
+          <label class="check"><input type="checkbox" id="fieldArrows" checked> wind arrows</label>
+          <label class="check"><input type="checkbox" id="fieldDots" checked> cloud of dots</label>
+        </div>
+        <p>Drag the time slider. The <b class="c-flow">orange arrows</b> are the wind at that moment. The dots are the cloud <span class="mono">pₜ</span>: the noise cloud blown forward until time t.</p>
+        <p>Early on, every arrow points roughly towards the middle of the "2", because nothing is decided yet. Near t = 1 the arrows point sharply onto the stroke.</p>
+        <p class="cap">The problem before this paper: to <i>train</i> such a wind, older methods had to run this whole simulation inside every training step. That is slow and hard to scale to images.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- §3 -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Paper §3 · Flow Matching</div>
+    <h2>The goal: copy the right arrows</h2>
+    <p>Suppose a teacher knew the perfect wind <b class="c-flow">uₜ(x)</b>, the one that turns noise into data. Training would then be easy: at random places and times, compare the network's arrow <b class="c-model">vₜ(x)</b> to the teacher's arrow and shrink the difference.</p>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ \mathcal{L}_{\mathrm{FM}}(\theta) = \mathbb{E}_{t,\;p_t(x)}\,\big\|\, \VT(x) - \UT(x) \,\big\|^2 \]</div><div class="eq-num">(5)</div></div>
+      <div class="eq-words"><strong>In words</strong>"Pick a random time t and a random point x on the cloud at that time. Measure how far the network's arrow is from the true arrow (the length of the gap, squared). Average over many picks." <span class="mono">𝔼</span> means "average over random picks", and <span class="mono">‖·‖²</span> means "squared length". This number is the <b>loss</b>. Training means tuning <span class="mono">θ</span> to make it small.</div>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Play · drag the network's arrow onto the true one</div>
+    <div class="fig-grid">
+      <canvas id="figLoss" class="drag" aria-label="Drag the tip of the pink arrow; the loss is the squared length of the gap to the orange arrow"></canvas>
+      <div class="fig-side">
+        <p>Grab the tip of the <b class="c-model">pink arrow</b> (the network's guess) and drag it. The dashed line is the gap to the <b class="c-flow">orange arrow</b> (the true direction). The loss is that gap's length, squared.</p>
+        <div class="readouts">
+          <div class="ro"><span class="lab">loss ‖v − u‖²</span><span class="num" id="lossVal">–</span></div>
+        </div>
+        <div class="controls"><button id="lossRand" type="button">New random guess</button></div>
+        <p class="note"><b>The catch.</b> We don't know the orange arrow. Nobody gives us the perfect wind. The rest of the paper is a clever way around this.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- §3.1 -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Paper §3.1 · Building pₜ and uₜ from single examples</div>
+    <h2>Think about one example at a time</h2>
+    <p>The whole cloud is complicated. A path towards <b>one single example</b> <b class="c-data">x₁</b> is simple: take a small bubble of noise and slide it onto that one example while shrinking it. The paper calls this the <b>conditional probability path</b> <span class="mono">pₜ(x | x₁)</span>. The bar "|" reads "given": the path <i>given</i> that we are heading to x₁.</p>
+    <p>Then, to get the full cloud, <b>do this for every example and pile all the bubbles together</b>.</p>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ p_t(x) = \int p_t(x \mid \XI)\; q(\XI)\; d\XI \]</div><div class="eq-num">(6)</div></div>
+      <div class="eq-words"><strong>In words</strong>"The cloud at time t is the pile-up of all the little bubbles, one per data example." The ∫ sign is just a sum over all examples. At t = 1 each bubble has shrunk to a tiny dot on its example, so the pile-up looks like the data: <span class="mono">p₁ ≈ q</span>, equation (7).</div>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Play · one bubble, then all bubbles</div>
+    <div class="fig-grid">
+      <canvas id="figBubble" class="drag" aria-label="A Gaussian bubble travelling from the noise towards one chosen data point; click a data point to choose it"></canvas>
+      <div class="fig-side">
+        <div class="ctl"><label for="bubT">time t</label><input type="range" id="bubT" min="0" max="1" step="0.01" value="0.45"><span class="val" id="bubTv">0.45</span></div>
+        <label class="check"><input type="checkbox" id="bubAll"> pile up all the bubbles (equation 6)</label>
+        <p><b>Click any green dot</b> to make it the target <b class="c-data">x₁</b>. The rings show the bubble <span class="mono">pₜ(x | x₁)</span>. The <b class="c-noise">violet dots</b> are noise samples, each travelling on a <b>straight line</b> to the target.</p>
+        <p>Tick the box. Every example now gets its own bubble, and together they form the full cloud <span class="mono">pₜ</span>. Compare with the cloud in the first figure: it's the same thing.</p>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <p>Now the arrows. For one example the arrow is easy: just point at it. But at a given place, many bubbles overlap, and each has its own arrow. Which arrow is the "true" one? The paper's answer: <b>a weighted vote</b>.</p>
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ \UT(x) = \int \UT(x \mid \XI)\; \frac{p_t(x \mid \XI)\, q(\XI)}{p_t(x)}\; d\XI \]</div><div class="eq-num">(8)</div></div>
+      <div class="eq-words"><strong>In words</strong>"The true arrow at x is the average of every example's arrow. Each one is weighted by how likely it is that a dot at x is heading to that example." The fraction is the weight: big if x sits inside that example's bubble, tiny otherwise. All weights add up to 1.</div>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Play · the vote at a crossroads</div>
+    <div class="fig-grid">
+      <canvas id="figVote" class="drag" aria-label="Drag the blue point; thin arrows are each example's direction, the thick arrow is their weighted average"></canvas>
+      <div class="fig-side">
+        <div class="ctl"><label for="voteT">time t</label><input type="range" id="voteT" min="0" max="0.98" step="0.01" value="0.3"><span class="val" id="voteTv">0.30</span></div>
+        <p><b>Drag the blue point</b> anywhere. Each thin arrow is one example "voting" for its direction. Its opacity is its weight. The <b class="c-flow">thick orange arrow</b> is the weighted average: the true wind <span class="mono">uₜ(x)</span>.</p>
+        <div class="readouts">
+          <div class="ro"><span class="lab">examples really voting</span><span class="num" id="voteN">–</span></div>
+        </div>
+        <p class="cap">At small t, almost all 240 examples vote equally, so the average points at the centre of the "2". As t grows, only the nearby examples keep a say. This is why <b>Theorem 1</b> works: the averaged arrows move the whole noise cloud onto the whole data cloud.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- §3.2 -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Paper §3.2 · Conditional Flow Matching</div>
+    <h2>The trick: train on single lines, get the average for free</h2>
+    <p>Equation (8) is still impossible to compute for real images: it needs a sum over the whole dataset at every point. Here is the paper's key result. <b>We don't need to compute it.</b> Train the network on <i>one example's arrow at a time</i>, and the network learns the average by itself.</p>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ \mathcal{L}_{\mathrm{CFM}}(\theta) = \mathbb{E}_{t,\;q(\XI),\;p_t(x\mid \XI)}\,\big\|\, \VT(x) - \UT(x \mid \XI) \,\big\|^2 \]</div><div class="eq-num">(9)</div></div>
+      <div class="eq-words"><strong>In words</strong>"Pick a random example, a random time, and a random point in that example's bubble. Compare the network's arrow to <i>that one example's</i> arrow." <b>Theorem 2</b> says this loss and loss (5) differ only by a constant, so they have <b>exactly the same gradients</b>. Minimising the easy one minimises the impossible one.</div>
+    </div>
+    <div class="note"><b>Why the average appears by itself.</b> Many training lines pass through the same spot, heading to different examples. The network can only give one arrow per spot. The arrow that makes the squared error smallest over all those lines is their <b>average</b>, and that average is exactly the vote of equation (8). The squared error does the averaging for you.</div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Play · what one training step sees</div>
+    <div class="fig-grid">
+      <canvas id="figTrain" aria-label="Random training examples: a noise point, a data point, the straight line between them and the target arrow"></canvas>
+      <div class="fig-side">
+        <div class="controls">
+          <button id="trainOne" type="button">Draw one training example</button>
+          <button id="trainMany" type="button">Draw 100</button>
+          <button id="trainClear" type="button">Clear</button>
+        </div>
+        <div class="code" id="trainCode" aria-label="Training step pseudocode"><span class="ln" data-l="1">x1 = random real example        <span class="cm"># green</span></span><span class="ln" data-l="2">x0 = random noise                <span class="cm"># violet</span></span><span class="ln" data-l="3">t  = random number in [0, 1]     <span class="cm" id="tcT"></span></span><span class="ln" data-l="4">xt = (1 - t)*x0 + t*x1           <span class="cm"># blue</span></span><span class="ln" data-l="5">target = x1 - x0                 <span class="cm"># orange arrow</span></span><span class="ln" data-l="6">loss = |net(xt, t) - target|^2</span></div>
+        <p>Click <b>Draw 100</b>. The lines cross everywhere. At each crossing the network can only give one answer, so it learns the average direction. That is the whole training algorithm. It never simulates the ODE.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- §4 -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Paper §4 · Conditional probability paths and vector fields</div>
+    <h2>Which road from noise to an example?</h2>
+    <p>So far we slid the bubble along a straight line. Section 4 asks: <b>what shapes of bubble path are allowed, and which one is best?</b> The paper looks at bubbles that are Gaussian (round). Each one is described by just two numbers that change with time: its <b>centre</b> <span class="mono">μₜ</span> and its <b>size</b> <span class="mono">σₜ</span>.</p>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ p_t(x\mid \XI) = \mathcal{N}\big(x \;\big|\; \mu_t(\XI),\; \sigma_t(\XI)^2 I\big), \qquad \psi_t(x) = \sigma_t(\XI)\,x + \mu_t(\XI) \]</div><div class="eq-num">(10) (11)</div></div>
+      <div class="eq-words"><strong>In words</strong>"The bubble is round, centred at μₜ, with size σₜ." To get a point of the bubble, take a noise point x, <b>shrink it by σₜ and shift it to μₜ</b>. That recipe is the conditional flow ψₜ. At t = 0 the bubble is the noise blob (μ = 0, σ = 1). At t = 1 it is a tiny dot on x₁.</div>
+    </div>
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ \UT(x\mid \XI) = \frac{\sigma_t'(\XI)}{\sigma_t(\XI)}\big(x - \mu_t(\XI)\big) + \mu_t'(\XI) \]</div><div class="eq-num">(15)</div></div>
+      <div class="eq-words"><strong>In words</strong> (<b>Theorem 3</b>) "Once you've chosen how the centre moves and how the size shrinks, the arrow is automatic: move along with the centre (μ′), and get pulled towards the centre at the rate the bubble shrinks (σ′/σ)." The prime ′ means "rate of change over time".</div>
+    </div>
+    <p>Two choices from the paper:</p>
+  </div>
+  <div class="fig-grid two">
+    <div class="eq">
+      <div class="eyebrow">Example I · Diffusion (variance preserving)</div>
+      <div class="eq-row"><div class="eq-math">\[ \mu_t = \alpha_{1-t}\,\XI,\quad \sigma_t = \sqrt{1-\alpha_{1-t}^2} \]</div><div class="eq-num">(18)</div></div>
+      <div class="eq-words"><strong>In words</strong>The path that classic diffusion models (DDPM, score matching) use, rewritten in this paper's language. Here α grows slowly and then quickly near the end, so the bubble barely moves for a long time and then rushes in.</div>
+    </div>
+    <div class="eq">
+      <div class="eyebrow">Example II · Optimal Transport (the paper's proposal)</div>
+      <div class="eq-row"><div class="eq-math">\[ \mu_t = t\,\XI,\quad \sigma_t = 1-(1-\sigma_{\min})\,t \]</div><div class="eq-num">(20)</div></div>
+      <div class="eq-words"><strong>In words</strong>Centre and size change <b>at a constant rate</b>. Every noise point travels on a <b>straight line at constant speed</b>. σ<sub>min</sub> is a tiny final bubble size, close to 0.</div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ \psi_t(\XZ) = \big(1-(1-\sigma_{\min})t\big)\,\XZ + t\,\XI \qquad \mathcal{L}_{\mathrm{CFM}}(\theta) = \mathbb{E}_{t,\,q(\XI),\,p(\XZ)}\big\| \VT(\psi_t(\XZ)) - \big(\XI - (1-\sigma_{\min})\XZ\big)\big\|^2 \]</div><div class="eq-num">(22) (23)</div></div>
+      <div class="eq-words"><strong>In words</strong>With σ<sub>min</sub> ≈ 0 this is exactly the 6-line training step above: <span class="mono">xₜ = (1−t)·x₀ + t·x₁</span>, target <span class="mono">x₁ − x₀</span>. Equation (23) is the loss you will implement for MNIST.</div>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Play · diffusion road vs straight road</div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="What to show"><button type="button" id="cmpOne" aria-pressed="true">One noise → one example</button><button type="button" id="cmpMany" aria-pressed="false">The whole learned flow</button></div>
+      <div class="ctl"><label for="cmpT">time t</label><input type="range" id="cmpT" min="0" max="1" step="0.01" value="0.5"><span class="val" id="cmpTv">0.50</span></div>
+    </div>
+    <div class="fig-grid two">
+      <div class="fig-side"><div class="fig-title">Diffusion path (18)</div><canvas id="figVP" aria-label="Trajectories with the diffusion path"></canvas></div>
+      <div class="fig-side"><div class="fig-title">Optimal Transport path (20)</div><canvas id="figOT" aria-label="Trajectories with the optimal transport path"></canvas></div>
+    </div>
+    <p class="cap">Small ticks mark t = 0.1, 0.2, …, 0.9. On the straight road they are evenly spaced, so the dot moves at constant speed. On the diffusion road they bunch up at the start: the dot hardly moves, then rushes in at the end. Set t = 0.5. The straight-road dots are already halfway, the diffusion dots are still noise. This matches the paper's Figure 6: "the OT path reduces noise roughly linearly, while diffusion paths visibly remove noise only towards the end".</p>
+  </div>
+</section>
+
+<!-- §6 -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Paper §6 · Experiments</div>
+    <h2>What the paper found</h2>
+    <p>The authors trained the <b>same network</b> with different methods on real image datasets and compared three numbers:</p>
+    <ul class="plain">
+      <li><b>NLL</b> (in bits per dimension): how likely the model finds real test images. Lower is better.</li>
+      <li><b>FID</b>: how similar generated images are to real ones, statistically. Lower is better.</li>
+      <li><b>NFE</b> (Number of Function Evaluations): how many times the network has to run to generate one image, i.e. the cost. Lower is faster.</li>
+    </ul>
+  </div>
+  <div class="col">
+    <div class="fig">
+      <div class="fig-title">Paper Table 1 (excerpt) · CIFAR-10 and ImageNet 32×32</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Method</th><th>CIFAR-10 NLL</th><th>FID</th><th>NFE</th><th>ImageNet-32 NLL</th><th>FID</th><th>NFE</th></tr></thead>
+          <tbody>
+            <tr><td>DDPM (diffusion)</td><td class="n">3.12</td><td class="n">7.48</td><td class="n">274</td><td class="n">3.54</td><td class="n">6.99</td><td class="n">262</td></tr>
+            <tr><td>Score Matching</td><td class="n">3.16</td><td class="n">19.94</td><td class="n">242</td><td class="n">3.56</td><td class="n">5.68</td><td class="n">178</td></tr>
+            <tr><td>ScoreFlow</td><td class="n">3.09</td><td class="n">20.78</td><td class="n">428</td><td class="n">3.55</td><td class="n">14.14</td><td class="n">195</td></tr>
+            <tr><td>FM w/ Diffusion path</td><td class="n">3.10</td><td class="n">8.06</td><td class="n">183</td><td class="n">3.54</td><td class="n">6.37</td><td class="n">193</td></tr>
+            <tr class="best"><td>FM w/ OT path</td><td class="n">2.99</td><td class="n">6.35</td><td class="n">142</td><td class="n">3.53</td><td class="n">5.02</td><td class="n">122</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="cap">Flow Matching with the straight (OT) path gets the best likelihood and the best image quality, <b>while needing fewer network evaluations</b>. Even with the diffusion path, Flow Matching is cheaper to sample than DDPM. The paper's Figure 7 adds that OT reaches the same numerical error with roughly 60% of the evaluations, using the midpoint solver.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Steps lab -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Your project · effect of the number of integration steps</div>
+    <h2>Generating = walking the wind in N steps</h2>
+    <p>After training, generating means solving ODE (1) on a computer. A computer can't follow the wind continuously, so it takes <b>N steps</b> of size <span class="mono">h = 1/N</span>. The simplest method, <b>Euler</b>: look at the arrow, walk straight for one step, look again.</p>
+  </div>
+  <div class="col">
+    <div class="eq">
+      <div class="eq-row"><div class="eq-math">\[ x_{k+1} = x_k + h\;\VT(x_k),\qquad h = \tfrac{1}{N},\quad t_k = k\,h \]</div><div class="eq-num">Euler</div></div>
+      <div class="eq-words"><strong>In words</strong>"New position = old position + step size × arrow." <b>Midpoint</b> first peeks half a step ahead and uses the arrow found there (2 network calls per step). <b>RK4</b> peeks 4 times per step. Smarter steps cost more calls each, but you need fewer of them. Cost is counted in <b>NFE</b> = N × calls per step.</div>
+    </div>
+  </div>
+  <div class="fig">
+    <div class="fig-title">Lab · choose a road, a solver and a number of steps</div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Path"><button type="button" data-path="ot" aria-pressed="true">Straight (OT)</button><button type="button" data-path="vp" aria-pressed="false">Diffusion</button></div>
+      <div class="seg" role="group" aria-label="Solver"><button type="button" data-solver="euler" aria-pressed="true">Euler</button><button type="button" data-solver="midpoint" aria-pressed="false">Midpoint</button><button type="button" data-solver="rk4" aria-pressed="false">RK4</button></div>
+      <div class="ctl"><label for="labN">steps N</label><input type="range" id="labN" min="0" max="12" step="1" value="0"><span class="val" id="labNv">1</span></div>
+    </div>
+    <div class="fig-grid">
+      <canvas id="figLab" aria-label="Generated samples for the chosen settings, with the step-by-step path of a few dots"></canvas>
+      <div class="fig-side">
+        <div class="readouts">
+          <div class="ro"><span class="lab">NFE (cost)</span><span class="num" id="labNFE">–</span></div>
+          <div class="ro"><span class="lab">error vs exact</span><span class="num" id="labErr">–</span></div>
+          <div class="ro"><span class="lab">"2" covered</span><span class="num" id="labOff">–</span></div>
+        </div>
+        <p id="labMsg">Start at <b>1 Euler step</b> on the straight road. Every dot lands on the <b>same spot</b>, the average of all examples. At t = 0 the noise says nothing about which example it will become, so the best single arrow points at the mean. On MNIST this is your "1 step = one blurry average digit" result.</p>
+        <p class="cap">The zig-zag lines show the steps taken by a few dots. "Error vs exact" compares each final dot with a very accurate solution from the same noise. "2 covered" is the share of the real stroke that has a generated dot nearby. It drops when samples pile up in one place, even if that place is on the stroke.</p>
+      </div>
+    </div>
+    <div class="fig-title" style="margin-top:6px">Error vs cost, for the selected road (both axes logarithmic)</div>
+    <div class="legend" id="chartLegend"></div>
+    <div class="chart-wrap" id="chartWrap"><svg id="chart" role="img" aria-label="Error versus number of function evaluations for Euler, Midpoint and RK4"></svg><div class="tip" id="chartTip" hidden></div></div>
+    <p class="cap" id="chartNote">Each line falls as you add steps. Euler's error halves when you double the steps (slope about 1). Midpoint and RK4 fall faster once N is large enough, because they are higher-order methods. With very few steps, RK4 can be worse than a cheap Euler run at the same cost. Switch to the diffusion road: with Midpoint, the straight road reaches an error near 0.03 with 16 evaluations, and the diffusion road needs about 48. RK4 on the diffusion road even blows up when steps are few. That is the paper's sampling-efficiency claim, reproduced on a toy.</p>
+    <details><summary>Show the numbers as a table</summary><div class="tbl-wrap"><table id="chartTable"></table></div></details>
+  </div>
+</section>
+
+<!-- mapping -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">From this page to MNIST</div>
+    <h2>Same algorithm, bigger numbers</h2>
+  </div>
+  <div class="col">
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>On this page</th><th>In your MNIST project</th></tr></thead>
+      <tbody>
+        <tr><td>an "image" = a dot with 2 numbers</td><td>an image = 28 × 28 = 784 numbers, scaled to [−1, 1]</td></tr>
+        <tr><td>240 dots shaped like a "2"</td><td>60,000 training digits from <span class="mono">ylecun/mnist</span></td></tr>
+        <tr><td>the wind computed exactly with formula (8)</td><td>the wind <b class="c-model">v<sub>θ</sub></b> learned by a neural network (a U-Net) with loss (23)</td></tr>
+        <tr><td>noise = random dot</td><td>noise = an image of random static</td></tr>
+        <tr><td>Lab: N steps, Euler / Midpoint / RK4</td><td>the same solvers, e.g. via <span class="mono">ODESolver</span> in <span class="mono">facebookresearch/flow_matching</span></td></tr>
+        <tr><td>"distance to the 2" and "error vs exact"</td><td>FID with an MNIST classifier, visual grids, error vs a dopri5 reference</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note"><b>What to expect in your study.</b> N = 1 gives the same blurry "average digit" for every noise. A handful of steps gives recognisable but fuzzy digits. Around 10–30 steps (fewer with Midpoint) quality stops improving. Beyond that you only pay more compute. One difference from this page: here the wind is the exact formula, so samples snap onto training dots (memorising). A real network can't memorise 60,000 images, so it generalises and draws new digits.</div>
+  </div>
+</section>
+
+<!-- glossary -->
+<section>
+  <div class="col sec-head">
+    <div class="eyebrow">Cheat sheet</div>
+    <h2>Every symbol in one table</h2>
+  </div>
+  <div class="col">
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Symbol</th><th>Name in the paper</th><th>Plain meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono c-noise">x₀ ~ p₀ = 𝒩(0, I)</td><td>source / prior</td><td>a random noise image</td></tr>
+        <tr><td class="mono c-data">x₁ ~ q</td><td>data distribution</td><td>a real example (a real digit)</td></tr>
+        <tr><td class="mono">t ∈ [0, 1]</td><td>time</td><td>0 = pure noise, 1 = finished image</td></tr>
+        <tr><td class="mono">pₜ</td><td>probability path</td><td>the cloud of dots at time t</td></tr>
+        <tr><td class="mono c-flow">uₜ(x)</td><td>(marginal) vector field</td><td>the perfect wind, unknown</td></tr>
+        <tr><td class="mono c-flow">uₜ(x | x₁)</td><td>conditional vector field</td><td>the arrow towards one example, easy</td></tr>
+        <tr><td class="mono c-model">vₜ(x; θ)</td><td>learned vector field</td><td>the neural network's arrow</td></tr>
+        <tr><td class="mono">φₜ, ψₜ</td><td>flow, conditional flow</td><td>where a dot has been carried by time t</td></tr>
+        <tr><td class="mono">μₜ, σₜ</td><td>mean, standard deviation</td><td>bubble centre and bubble size</td></tr>
+        <tr><td class="mono">σ<sub>min</sub></td><td>—</td><td>tiny final bubble size</td></tr>
+        <tr><td class="mono">𝔼[·]</td><td>expectation</td><td>average over random picks</td></tr>
+        <tr><td class="mono">‖a − b‖²</td><td>squared norm</td><td>squared distance between two arrows</td></tr>
+        <tr><td class="mono">NFE</td><td>function evaluations</td><td>how many times the network runs, the cost</td></tr>
+      </tbody>
+    </table></div>
+    <h3>How to read the real paper now</h3>
+    <ul class="plain">
+      <li>Read §1 for the motivation. Skim §2: you now know equations (1)–(3).</li>
+      <li>Read §3 slowly with this page open. Equations (5), (6), (8), (9) are the heart.</li>
+      <li>In §4, read up to "Example II: Optimal Transport" and stop at equation (23).</li>
+      <li>In §6, focus on §6.2 Sampling Efficiency and Figures 6–7. That is your project's topic.</li>
+      <li>Skip the proofs in Appendix A on a first read.</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="col">
+  <p>Paper: <a href="https://arxiv.org/abs/2210.02747">arxiv.org/abs/2210.02747</a> · Library: <a href="https://github.com/facebookresearch/flow_matching">github.com/facebookresearch/flow_matching</a> · Data: <a href="https://huggingface.co/datasets/ylecun/mnist">huggingface.co/datasets/ylecun/mnist</a></p>
+  <p>All figures on this page are computed live in your browser from the paper's formulas on a 2D toy dataset. The diffusion path uses β<sub>min</sub> = 0.1, β<sub>max</sub> = 20 and the straight path σ<sub>min</sub> = 0.02.</p>
+</footer>
+</div>
+
+<script>
+window.MathJax = {
+  loader: { load: ['[tex]/html'] },
+  tex: {
+    packages: { '[+]': ['html'] },
+    macros: {
+      XZ: '\\class{k-noise}{x_0}',
+      XI: '\\class{k-data}{x_1}',
+      VT: '\\class{k-model}{v_t}',
+      UT: '\\class{k-flow}{u_t}'
+    }
+  },
+  svg: { fontCache: 'global' }
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
+
+<script>
+(function () {
+'use strict';
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- random numbers ---------- */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gaussFrom(rng) { let u = 0, v = 0; while (u === 0) u = rng(); v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function noiseSet(n, seed) { const r = mulberry32(seed); const xs = new Float64Array(n), ys = new Float64Array(n); for (let i = 0; i < n; i++) { xs[i] = gaussFrom(r); ys[i] = gaussFrom(r); } return [xs, ys]; }
+
+/* ---------- the toy dataset: a handwritten "2" ---------- */
+const M = 240;
+const DX = new Float64Array(M), DY = new Float64Array(M);
+(function makeDigit() {
+  const rng = mulberry32(7);
+  const R = 0.8, cx = 0, cy = 0.72, a0 = 165 * Math.PI / 180, a1 = -35 * Math.PI / 180;
+  const arcLen = R * (a0 - a1);
+  const d0 = [cx + R * Math.cos(a1), cy + R * Math.sin(a1)], d1 = [-0.95, -1.3], b1 = [1.0, -1.3];
+  const diagLen = Math.hypot(d1[0] - d0[0], d1[1] - d0[1]), botLen = b1[0] - d1[0];
+  const L = arcLen + diagLen + botLen;
+  for (let i = 0; i < M; i++) {
+    const s = (i + rng()) / M * L; let x, y;
+    if (s < arcLen) { const a = a0 - s / R; x = cx + R * Math.cos(a); y = cy + R * Math.sin(a); }
+    else if (s < arcLen + diagLen) { const u = (s - arcLen) / diagLen; x = d0[0] + u * (d1[0] - d0[0]); y = d0[1] + u * (d1[1] - d0[1]); }
+    else { const u = (s - arcLen - diagLen) / botLen; x = d1[0] + u * botLen; y = d1[1]; }
+    DX[i] = x + 0.05 * gaussFrom(rng); DY[i] = y + 0.05 * gaussFrom(rng);
+  }
+})();
+
+/* ---------- exact marginal velocity fields (eq. 8) ---------- */
+const SMIN = 0.02, BMIN = 0.1, BMAX = 20;
+const T_END = { ot: 1, vp: 1 - 1e-3 };
+const LW = new Float64Array(M);
+let MX = 0, MY = 0, NEFF = 0;
+// weights w_i ∝ N(x; a*x1_i, s^2 I)  -> posterior mean E[x1 | x] in MX, MY
+function posterior(x, y, a, s, wantW) {
+  const inv = 1 / (2 * s * s); let mx = -Infinity;
+  for (let i = 0; i < M; i++) { const dx = x - a * DX[i], dy = y - a * DY[i]; const l = -(dx * dx + dy * dy) * inv; LW[i] = l; if (l > mx) mx = l; }
+  let S = 0, sx = 0, sy = 0, S2 = 0;
+  for (let i = 0; i < M; i++) { const w = Math.exp(LW[i] - mx); LW[i] = w; S += w; sx += w * DX[i]; sy += w * DY[i]; }
+  MX = sx / S; MY = sy / S;
+  if (wantW) { for (let i = 0; i < M; i++) { LW[i] /= S; S2 += LW[i] * LW[i]; } NEFF = 1 / S2; }
+}
+function vpSched(t) {
+  const s = 1 - t; const T = BMIN * s + 0.5 * (BMAX - BMIN) * s * s; const Tp = BMIN + (BMAX - BMIN) * s;
+  const a = Math.exp(-T / 2), da = 0.5 * Tp * a; const sig = Math.sqrt(Math.max(1 - a * a, 1e-12)); const ds = -a * da / sig;
+  return { a, da, sig, ds };
+}
+function vel(path, x, y, t, out, wantW) {
+  if (path === 'ot') {
+    const s = 1 - (1 - SMIN) * t; posterior(x, y, t, s, wantW);
+    out[0] = (MX - (1 - SMIN) * x) / s; out[1] = (MY - (1 - SMIN) * y) / s;
+  } else {
+    const c = vpSched(t); posterior(x, y, c.a, c.sig, wantW);
+    const r = c.ds / c.sig;
+    out[0] = r * (x - c.a * MX) + c.da * MX; out[1] = r * (y - c.a * MY) + c.da * MY;
+  }
+  return out;
+}
+// conditional (single-example) velocity, eq. 15 / 21
+function condVel(path, x, y, t, x1, y1, out) {
+  if (path === 'ot') { const s = 1 - (1 - SMIN) * t; out[0] = (x1 - (1 - SMIN) * x) / s; out[1] = (y1 - (1 - SMIN) * y) / s; }
+  else { const c = vpSched(t); const r = c.ds / c.sig; out[0] = r * (x - c.a * x1) + c.da * x1; out[1] = r * (y - c.a * y1) + c.da * y1; }
+  return out;
+}
+function condFlow(path, x0, y0, t, x1, y1) { // psi_t(x0)
+  if (path === 'ot') { const s = 1 - (1 - SMIN) * t; return [s * x0 + t * x1, s * y0 + t * y1]; }
+  const c = vpSched(Math.min(t, T_END.vp)); return [c.sig * x0 + c.a * x1, c.sig * y0 + c.a * y1];
+}
+
+/* ---------- ODE solvers ---------- */
+const EVALS = { euler: 1, midpoint: 2, rk4: 4 };
+function integrate(path, xs, ys, N, method, onStep) {
+  const n = xs.length, tEnd = T_END[path], h = tEnd / N, k1 = [0, 0], k2 = [0, 0], k3 = [0, 0], k4 = [0, 0];
+  if (onStep) onStep(0, xs, ys);
+  for (let s = 0; s < N; s++) {
+    const t = s * h;
+    for (let i = 0; i < n; i++) {
+      const x = xs[i], y = ys[i];
+      if (method === 'euler') { vel(path, x, y, t, k1); xs[i] = x + h * k1[0]; ys[i] = y + h * k1[1]; }
+      else if (method === 'midpoint') { vel(path, x, y, t, k1); vel(path, x + 0.5 * h * k1[0], y + 0.5 * h * k1[1], t + 0.5 * h, k2); xs[i] = x + h * k2[0]; ys[i] = y + h * k2[1]; }
+      else {
+        vel(path, x, y, t, k1);
+        vel(path, x + 0.5 * h * k1[0], y + 0.5 * h * k1[1], t + 0.5 * h, k2);
+        vel(path, x + 0.5 * h * k2[0], y + 0.5 * h * k2[1], t + 0.5 * h, k3);
+        vel(path, x + h * k3[0], y + h * k3[1], t + h, k4);
+        xs[i] = x + h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+        ys[i] = y + h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+      }
+    }
+    if (onStep) onStep(s + 1, xs, ys);
+  }
+}
+function trajectories(path, x0, y0, N) { // frames[k] = [Float32Array xs, Float32Array ys]
+  const xs = Float64Array.from(x0), ys = Float64Array.from(y0), frames = [];
+  integrate(path, xs, ys, N, 'midpoint', (k, a, b) => frames.push([Float32Array.from(a), Float32Array.from(b)]));
+  return frames;
+}
+function frameAt(frames, t, tEnd, i) {
+  const f = Math.min(Math.max(t / tEnd, 0), 1) * (frames.length - 1); const k = Math.min(Math.floor(f), frames.length - 2); const u = f - k;
+  return [frames[k][0][i] * (1 - u) + frames[k + 1][0][i] * u, frames[k][1][i] * (1 - u) + frames[k + 1][1][i] * u];
+}
+
+/* ---------- colours & canvas helpers ---------- */
+const C = {};
+function readColors() { const cs = getComputedStyle(document.documentElement); ['bg', 'surface', 'ink', 'muted', 'rule', 'soft', 'noise', 'data', 'flow', 'model', 'point', 's1', 's2', 's3'].forEach(k => C[k] = cs.getPropertyValue('--' + k).trim()); }
+function hexToRgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, u) { const A = hexToRgb(a), B = hexToRgb(b); return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * u)).join(',') + ')'; }
+
+const figs = [];
+function makeFig(id, opts) {
+  const canvas = document.getElementById(id), ctx = canvas.getContext('2d');
+  const fig = { canvas, ctx, world: opts.world || 3.2, aspect: opts.aspect || 1, w: 0, h: 0, draw: opts.draw, cx: opts.cx || 0, cy: opts.cy || 0 };
+  fig.unit = () => Math.min(fig.w, fig.h) / 2 / fig.world;
+  fig.X = x => fig.w / 2 + (x - fig.cx) * fig.unit();
+  fig.Y = y => fig.h / 2 - (y - fig.cy) * fig.unit();
+  fig.inv = (px, py) => [(px - fig.w / 2) / fig.unit() + fig.cx, -(py - fig.h / 2) / fig.unit() + fig.cy];
+  fig.resize = () => {
+    const w = Math.max(160, canvas.clientWidth || canvas.parentElement.clientWidth), h = Math.round(w * fig.aspect), dpr = window.devicePixelRatio || 1;
+    if (w === fig.w && h === fig.h && canvas.width === Math.round(w * dpr)) return;
+    canvas.style.height = h + 'px'; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); fig.w = w; fig.h = h; fig.render();
+  };
+  fig.render = () => { if (!fig.w) return; ctx.clearRect(0, 0, fig.w, fig.h); fig.draw(fig); };
+  fig.pointer = e => { const r = canvas.getBoundingClientRect(); return fig.inv(e.clientX - r.left, e.clientY - r.top); };
+  figs.push(fig);
+  new ResizeObserver(() => fig.resize()).observe(canvas.parentElement);
+  return fig;
+}
+function dot(f, x, y, r, col, alpha) { const c = f.ctx; c.globalAlpha = alpha == null ? 1 : alpha; c.fillStyle = col; c.beginPath(); c.arc(f.X(x), f.Y(y), r, 0, 6.2832); c.fill(); c.globalAlpha = 1; }
+function line(f, x0, y0, x1, y1, col, w, alpha, dash) { const c = f.ctx; c.globalAlpha = alpha == null ? 1 : alpha; c.strokeStyle = col; c.lineWidth = w || 1; c.setLineDash(dash || []); c.beginPath(); c.moveTo(f.X(x0), f.Y(y0)); c.lineTo(f.X(x1), f.Y(y1)); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+function arrow(f, x, y, dx, dy, col, w, alpha) {
+  const c = f.ctx, X0 = f.X(x), Y0 = f.Y(y), X1 = f.X(x + dx), Y1 = f.Y(y + dy), L = Math.hypot(X1 - X0, Y1 - Y0);
+  if (L < 0.5) return; const hl = Math.min(4 + 2.2 * w, L * 0.45), ang = Math.atan2(Y1 - Y0, X1 - X0);
+  c.globalAlpha = alpha == null ? 1 : alpha; c.strokeStyle = col; c.fillStyle = col; c.lineWidth = w; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(X0, Y0); c.lineTo(X1 - hl * 0.6 * Math.cos(ang), Y1 - hl * 0.6 * Math.sin(ang)); c.stroke();
+  c.beginPath(); c.moveTo(X1, Y1); c.lineTo(X1 - hl * Math.cos(ang - 0.42), Y1 - hl * Math.sin(ang - 0.42)); c.lineTo(X1 - hl * Math.cos(ang + 0.42), Y1 - hl * Math.sin(ang + 0.42)); c.closePath(); c.fill();
+  c.globalAlpha = 1;
+}
+function drawData(f, alpha, r) { for (let i = 0; i < M; i++) dot(f, DX[i], DY[i], r || 2, C.data, alpha == null ? 0.35 : alpha); }
+function label(f, text, x, y, col, align) { const c = f.ctx; c.fillStyle = col || C.muted; c.font = '500 12px "JetBrains Mono", ui-monospace, monospace'; c.textAlign = align || 'left'; c.fillText(text, x, y); }
+
+/* ---------- HERO ---------- */
+const heroN = REDUCED ? 600 : 700;
+const [hx0, hy0] = noiseSet(heroN, 11);
+const heroFrames = trajectories('ot', hx0, hy0, 90);
+let heroT = REDUCED ? 0.62 : 0, heroPlaying = !REDUCED, heroLast = 0, heroHold = 0;
+const hero = makeFig('hero', { aspect: 0.78, world: 2.6, draw(f) {
+  const t = heroT;
+  drawData(f, 0.12, 1.6);
+  const col = mix(C.noise, C.data, t);
+  for (let i = 0; i < heroN; i++) { const p = frameAt(heroFrames, t, 1, i); dot(f, p[0], p[1], 1.9, col, 0.85); }
+  document.getElementById('heroT').textContent = t.toFixed(2);
+} });
+function heroLoop(ts) {
+  if (heroPlaying) {
+    const dt = heroLast ? (ts - heroLast) / 1000 : 0;
+    if (heroHold > 0) { heroHold -= dt; if (heroHold <= 0 && heroT >= 1) { heroT = 0; heroHold = 0.6; } }
+    else { heroT = Math.min(1, heroT + dt / 3.2); if (heroT >= 1) heroHold = 1.6; }
+    hero.render();
+  }
+  heroLast = ts; requestAnimationFrame(heroLoop);
+}
+const heroBtn = document.getElementById('heroPlay');
+heroBtn.textContent = heroPlaying ? 'Pause' : 'Play';
+heroBtn.addEventListener('click', () => { heroPlaying = !heroPlaying; heroBtn.textContent = heroPlaying ? 'Pause' : 'Play'; });
+requestAnimationFrame(heroLoop);
+
+/* ---------- §2 FIELD ---------- */
+const [fx0, fy0] = noiseSet(500, 21);
+const fieldFrames = trajectories('ot', fx0, fy0, 80);
+const fieldT = document.getElementById('fieldT');
+const field = makeFig('figField', { world: 3.0, draw(f) {
+  const t = +fieldT.value, showA = document.getElementById('fieldArrows').checked, showD = document.getElementById('fieldDots').checked;
+  drawData(f, 0.18, 1.6);
+  if (showD) { const col = mix(C.noise, C.data, t); for (let i = 0; i < 500; i++) { const p = frameAt(fieldFrames, t, 1, i); dot(f, p[0], p[1], 1.8, col, 0.7); } }
+  if (showA) {
+    const v = [0, 0], G = 15, span = 2.7;
+    for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) {
+      const x = -span + 2 * span * a / (G - 1), y = -span + 2 * span * b / (G - 1);
+      vel('ot', x, y, Math.min(t, 0.97), v); let dx = v[0] * 0.13, dy = v[1] * 0.13; const L = Math.hypot(dx, dy), mx = 0.3;
+      if (L > mx) { dx *= mx / L; dy *= mx / L; }
+      arrow(f, x, y, dx, dy, C.flow, 1.4, 0.85);
+    }
+  }
+  label(f, 't = ' + t.toFixed(2), 10, 18);
+} });
+fieldT.addEventListener('input', () => { document.getElementById('fieldTv').textContent = (+fieldT.value).toFixed(2); field.render(); });
+['fieldArrows', 'fieldDots'].forEach(id => document.getElementById(id).addEventListener('change', () => field.render()));
+
+/* ---------- §3 LOSS (drag) ---------- */
+const LP = [-0.9, 0.2], LT = 0.5, lossU = vel('ot', LP[0], LP[1], LT, [0, 0]).slice();
+const LS = 0.32; // display scale for arrows
+let lossV = [lossU[0] * 0.2 - 1.4, lossU[1] * 0.2 + 2.2];
+function randGuess() { const r = Math.random() * 6.28, m = 2 + Math.random() * 3; lossV = [Math.cos(r) * m, Math.sin(r) * m]; }
+const lossFig = makeFig('figLoss', { world: 2.2, cx: -0.6, cy: 0.2, draw(f) {
+  drawData(f, 0.22, 1.8);
+  const tipU = [LP[0] + lossU[0] * LS, LP[1] + lossU[1] * LS], tipV = [LP[0] + lossV[0] * LS, LP[1] + lossV[1] * LS];
+  line(f, tipU[0], tipU[1], tipV[0], tipV[1], C.ink, 1.5, 0.7, [5, 4]);
+  arrow(f, LP[0], LP[1], lossU[0] * LS, lossU[1] * LS, C.flow, 3);
+  arrow(f, LP[0], LP[1], lossV[0] * LS, lossV[1] * LS, C.model, 3);
+  dot(f, tipV[0], tipV[1], 7, C.model, 0.25);
+  dot(f, LP[0], LP[1], 5, C.point);
+  label(f, 'point x at t = 0.5', 10, 18);
+  const L = (lossV[0] - lossU[0]) ** 2 + (lossV[1] - lossU[1]) ** 2;
+  document.getElementById('lossVal').textContent = L.toFixed(2);
+} });
+(function () {
+  let drag = false; const c = lossFig.canvas;
+  const set = e => { const p = lossFig.pointer(e); lossV = [(p[0] - LP[0]) / LS, (p[1] - LP[1]) / LS]; lossFig.render(); };
+  c.addEventListener('pointerdown', e => { drag = true; c.setPointerCapture(e.pointerId); set(e); });
+  c.addEventListener('pointermove', e => { if (drag) set(e); });
+  c.addEventListener('pointerup', () => drag = false);
+  document.getElementById('lossRand').addEventListener('click', () => { randGuess(); lossFig.render(); });
+})();
+
+/* ---------- §3.1 BUBBLE ---------- */
+const bubT = document.getElementById('bubT');
+let bubSel = 30;
+const [bz, bzy] = noiseSet(70, 31);
+const [allz, allzy] = noiseSet(M * 3, 41);
+const bubble = makeFig('figBubble', { world: 3.0, draw(f) {
+  const t = +bubT.value, all = document.getElementById('bubAll').checked, s = 1 - (1 - SMIN) * t;
+  drawData(f, 0.45, 2.2);
+  if (all) {
+    const col = mix(C.noise, C.data, t);
+    for (let j = 0; j < M * 3; j++) { const i = j % M; const p = condFlow('ot', allz[j], allzy[j], t, DX[i], DY[i]); dot(f, p[0], p[1], 1.6, col, 0.6); }
+  } else {
+    const x1 = DX[bubSel], y1 = DY[bubSel], mx = t * x1, my = t * y1, c = f.ctx;
+    for (let k = 0; k < 70; k++) line(f, bz[k], bzy[k], x1, y1, C.noise, 1, 0.12);
+    [2, 1].forEach((m, idx) => { c.globalAlpha = idx ? 0.16 : 0.08; c.fillStyle = C.point; c.beginPath(); c.arc(f.X(mx), f.Y(my), m * s * f.unit(), 0, 6.2832); c.fill(); c.globalAlpha = 0.6; c.strokeStyle = C.point; c.lineWidth = 1; c.stroke(); c.globalAlpha = 1; });
+    for (let k = 0; k < 70; k++) { const p = condFlow('ot', bz[k], bzy[k], t, x1, y1); dot(f, p[0], p[1], 2.4, C.noise, 0.9); }
+    dot(f, x1, y1, 6, C.data); dot(f, mx, my, 3, C.point);
+    label(f, 'bubble centre μt = t·x₁   size σt = ' + s.toFixed(2), 10, 18);
+  }
+} });
+bubT.addEventListener('input', () => { document.getElementById('bubTv').textContent = (+bubT.value).toFixed(2); bubble.render(); });
+document.getElementById('bubAll').addEventListener('change', () => bubble.render());
+bubble.canvas.addEventListener('pointerdown', e => {
+  const p = bubble.pointer(e); let best = 0, bd = 1e9;
+  for (let i = 0; i < M; i++) { const d = (DX[i] - p[0]) ** 2 + (DY[i] - p[1]) ** 2; if (d < bd) { bd = d; best = i; } }
+  bubSel = best; document.getElementById('bubAll').checked = false; bubble.render();
+});
+
+/* ---------- §3.1 VOTE ---------- */
+const voteT = document.getElementById('voteT');
+let voteP = [1.6, 1.4];
+const vote = makeFig('figVote', { world: 3.0, draw(f) {
+  const t = +voteT.value, x = voteP[0], y = voteP[1], u = [0, 0], cu = [0, 0];
+  vel('ot', x, y, t, u, true);
+  const W = Float64Array.from(LW); let wmax = 0; for (let i = 0; i < M; i++) if (W[i] > wmax) wmax = W[i];
+  const neff = NEFF, sc = 0.22;
+  for (let i = 0; i < M; i++) { const a = W[i] / wmax; dot(f, DX[i], DY[i], 1.5 + 3 * a, C.data, 0.2 + 0.7 * a); }
+  for (let i = 0; i < M; i++) { const a = W[i] / wmax; if (a < 0.02) continue; condVel('ot', x, y, t, DX[i], DY[i], cu); arrow(f, x, y, cu[0] * sc, cu[1] * sc, C.ink, 1, 0.05 + 0.4 * a); }
+  arrow(f, x, y, u[0] * sc, u[1] * sc, C.flow, 3.5);
+  dot(f, x, y, 6, C.point);
+  label(f, 'drag the blue point · t = ' + t.toFixed(2), 10, 18);
+  document.getElementById('voteN').textContent = neff >= 100 ? Math.round(neff) : neff.toFixed(1);
+} });
+voteT.addEventListener('input', () => { document.getElementById('voteTv').textContent = (+voteT.value).toFixed(2); vote.render(); });
+(function () { let d = false; const c = vote.canvas; const set = e => { voteP = vote.pointer(e); vote.render(); };
+  c.addEventListener('pointerdown', e => { d = true; c.setPointerCapture(e.pointerId); set(e); }); c.addEventListener('pointermove', e => { if (d) set(e); }); c.addEventListener('pointerup', () => d = false); })();
+
+/* ---------- §3.2 TRAIN ---------- */
+const trainRng = mulberry32(99);
+let trainHist = [];
+function drawExample() { const i = Math.floor(trainRng() * M); return { x0: [gaussFrom(trainRng), gaussFrom(trainRng)], x1: [DX[i], DY[i]], t: trainRng() }; }
+const train = makeFig('figTrain', { world: 3.0, draw(f) {
+  drawData(f, 0.3, 1.8);
+  const n = trainHist.length;
+  for (let k = 0; k < n - 1; k++) { const e = trainHist[k]; line(f, e.x0[0], e.x0[1], e.x1[0], e.x1[1], C.noise, 1, 0.22); }
+  if (!n) { label(f, 'press "Draw one training example"', 10, 18); return; }
+  const e = trainHist[n - 1], xt = [(1 - e.t) * e.x0[0] + e.t * e.x1[0], (1 - e.t) * e.x0[1] + e.t * e.x1[1]];
+  line(f, e.x0[0], e.x0[1], e.x1[0], e.x1[1], C.ink, 1.5, 0.6, [4, 4]);
+  arrow(f, xt[0], xt[1], (e.x1[0] - e.x0[0]) * 0.3, (e.x1[1] - e.x0[1]) * 0.3, C.flow, 3);
+  dot(f, e.x0[0], e.x0[1], 6, C.noise); dot(f, e.x1[0], e.x1[1], 6, C.data); dot(f, xt[0], xt[1], 6, C.point);
+  label(f, n + ' example' + (n > 1 ? 's' : '') + ' · last t = ' + e.t.toFixed(2), 10, 18);
+} });
+function trainUpdate() { const n = trainHist.length; document.getElementById('tcT').textContent = n ? '# t = ' + trainHist[n - 1].t.toFixed(2) : ''; document.querySelectorAll('#trainCode .ln').forEach(l => l.classList.toggle('on', n > 0)); train.render(); }
+document.getElementById('trainOne').addEventListener('click', () => { trainHist.push(drawExample()); trainUpdate(); });
+document.getElementById('trainMany').addEventListener('click', () => { for (let k = 0; k < 100; k++) trainHist.push(drawExample()); trainUpdate(); });
+document.getElementById('trainClear').addEventListener('click', () => { trainHist = []; trainUpdate(); });
+
+/* ---------- §4 COMPARE ---------- */
+let cmpMode = 'one';
+const cmpT = document.getElementById('cmpT');
+const CP0 = [-1.9, 1.7], CP1 = [DX[200], DY[200]];
+const [cx0, cy0] = noiseSet(90, 51);
+const cmpFrames = { ot: trajectories('ot', cx0, cy0, 120), vp: trajectories('vp', cx0, cy0, 400) };
+function drawCompare(path) { return function (f) {
+  const t = +cmpT.value, tEnd = T_END[path];
+  drawData(f, 0.3, 1.8);
+  if (cmpMode === 'one') {
+    const c = f.ctx; c.strokeStyle = C.muted; c.lineWidth = 1.5; c.beginPath();
+    for (let k = 0; k <= 200; k++) { const p = condFlow(path, CP0[0], CP0[1], k / 200 * tEnd, CP1[0], CP1[1]); k ? c.lineTo(f.X(p[0]), f.Y(p[1])) : c.moveTo(f.X(p[0]), f.Y(p[1])); } c.stroke();
+    for (let k = 1; k < 10; k++) { const p = condFlow(path, CP0[0], CP0[1], k / 10 * tEnd, CP1[0], CP1[1]); dot(f, p[0], p[1], 3, C.ink, 0.8); }
+    dot(f, CP0[0], CP0[1], 6, C.noise); dot(f, CP1[0], CP1[1], 6, C.data);
+    const p = condFlow(path, CP0[0], CP0[1], Math.min(t, tEnd), CP1[0], CP1[1]); dot(f, p[0], p[1], 7, C.point);
+  } else {
+    const fr = cmpFrames[path], c = f.ctx;
+    for (let i = 0; i < 90; i++) {
+      c.globalAlpha = 0.28; c.strokeStyle = C.muted; c.lineWidth = 1; c.beginPath();
+      for (let k = 0; k < fr.length; k += (path === 'vp' ? 2 : 1)) { const X = f.X(fr[k][0][i]), Y = f.Y(fr[k][1][i]); k ? c.lineTo(X, Y) : c.moveTo(X, Y); }
+      c.stroke(); c.globalAlpha = 1;
+      const p = frameAt(fr, Math.min(t, tEnd), tEnd, i); dot(f, p[0], p[1], 2.6, mix(C.noise, C.data, t), 0.95);
+    }
+  }
+  label(f, 't = ' + t.toFixed(2), 10, 18);
+}; }
+const figVP = makeFig('figVP', { world: 2.9, draw: drawCompare('vp') });
+const figOT = makeFig('figOT', { world: 2.9, draw: drawCompare('ot') });
+cmpT.addEventListener('input', () => { document.getElementById('cmpTv').textContent = (+cmpT.value).toFixed(2); figVP.render(); figOT.render(); });
+[['cmpOne', 'one'], ['cmpMany', 'many']].forEach(([id, m]) => document.getElementById(id).addEventListener('click', () => {
+  cmpMode = m; document.getElementById('cmpOne').setAttribute('aria-pressed', m === 'one'); document.getElementById('cmpMany').setAttribute('aria-pressed', m === 'many'); figVP.render(); figOT.render();
+}));
+
+/* ---------- STEPS LAB ---------- */
+const STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 64];
+const lab = { path: 'ot', solver: 'euler', N: 1 };
+const LABN = 400, TRACK = 14;
+const [lx0, ly0] = noiseSet(LABN, 61);
+const refCache = {};
+function reference(path, x0, y0, key) {
+  const k = path + key; if (refCache[k]) return refCache[k];
+  const xs = Float64Array.from(x0), ys = Float64Array.from(y0); integrate(path, xs, ys, path === 'ot' ? 300 : 1200, 'rk4');
+  return (refCache[k] = [xs, ys]);
+}
+// share of real examples that have at least one generated dot within radius r
+function coverage(xs, ys, r) { const r2 = r * r; let c = 0; for (let j = 0; j < M; j++) { for (let i = 0; i < xs.length; i++) { if ((xs[i] - DX[j]) ** 2 + (ys[i] - DY[j]) ** 2 < r2) { c++; break; } } } return c / M; }
+function meanDist(ax, ay, bx, by) { let s = 0; for (let i = 0; i < ax.length; i++) s += Math.hypot(ax[i] - bx[i], ay[i] - by[i]); return s / ax.length; }
+let labRun = null;
+function runLab() {
+  const xs = Float64Array.from(lx0), ys = Float64Array.from(ly0), tracks = [];
+  integrate(lab.path, xs, ys, lab.N, lab.solver, (k, a, b) => { const r = []; for (let i = 0; i < TRACK; i++) r.push([a[i], b[i]]); tracks.push(r); });
+  const ref = reference(lab.path, lx0, ly0, 'lab');
+  labRun = { xs, ys, tracks, err: meanDist(xs, ys, ref[0], ref[1]), off: coverage(xs, ys, 0.15) };
+}
+const labFig = makeFig('figLab', { world: 2.9, draw(f) {
+  if (!labRun) return;
+  drawData(f, 0.3, 1.8);
+  const scol = { euler: C.s1, midpoint: C.s2, rk4: C.s3 }[lab.solver];
+  for (let i = 0; i < LABN; i++) dot(f, labRun.xs[i], labRun.ys[i], 2.1, C.point, 0.75);
+  const c = f.ctx;
+  for (let i = 0; i < TRACK; i++) {
+    c.strokeStyle = scol; c.lineWidth = 1.5; c.globalAlpha = 0.9; c.beginPath();
+    labRun.tracks.forEach((r, k) => { const X = f.X(r[i][0]), Y = f.Y(r[i][1]); k ? c.lineTo(X, Y) : c.moveTo(X, Y); }); c.stroke(); c.globalAlpha = 1;
+    if (labRun.tracks.length <= 34) labRun.tracks.forEach((r, k) => dot(f, r[i][0], r[i][1], k === 0 ? 3.5 : 2.4, k === 0 ? C.noise : scol, 1));
+  }
+  label(f, (lab.path === 'ot' ? 'straight road' : 'diffusion road') + ' · ' + lab.solver + ' · N = ' + lab.N, 10, 18);
+} });
+const MSGS = {
+  'ot-1': 'At <b>1 Euler step</b> on the straight road every dot lands on the <b>same spot</b>, the average of all examples. At t = 0 the noise says nothing about which example it will become, so the best single arrow points at the mean. On MNIST this is your "1 step = one blurry average digit" result.',
+  ot: 'Add steps and watch the cloud spread onto the stroke. On the straight road, a handful of Midpoint steps already looks almost exact.',
+  vp: 'On the diffusion road almost all the motion happens at the very end. With few Euler steps the dots stay stranded near the noise. With few RK4 steps they overshoot wildly. Compare equal NFE with the straight road: diffusion needs more steps for the same quality.'
+};
+function labUpdate() {
+  runLab(); labFig.render();
+  document.getElementById('labNv').textContent = lab.N;
+  document.getElementById('labNFE').textContent = lab.N * EVALS[lab.solver];
+  document.getElementById('labErr').textContent = labRun.err.toFixed(3);
+  document.getElementById('labOff').textContent = Math.round(labRun.off * 100) + '%';
+  document.getElementById('labMsg').innerHTML = (lab.path === 'ot' && lab.N === 1 && lab.solver === 'euler') ? MSGS['ot-1'] : MSGS[lab.path];
+  drawChart();
+}
+document.getElementById('labN').addEventListener('input', e => { lab.N = STEPS[+e.target.value]; labUpdate(); });
+document.querySelectorAll('[data-path]').forEach(b => b.addEventListener('click', () => { lab.path = b.dataset.path; document.querySelectorAll('[data-path]').forEach(x => x.setAttribute('aria-pressed', x === b)); labUpdate(); }));
+document.querySelectorAll('[data-solver]').forEach(b => b.addEventListener('click', () => { lab.solver = b.dataset.solver; document.querySelectorAll('[data-solver]').forEach(x => x.setAttribute('aria-pressed', x === b)); labUpdate(); }));
+
+/* error-vs-NFE chart */
+const CHN = 120;
+const [chx, chy] = noiseSet(CHN, 71);
+const chartCache = {};
+function chartData(path) {
+  if (chartCache[path]) return chartCache[path];
+  const ref = reference(path, chx, chy, 'chart'), out = {};
+  ['euler', 'midpoint', 'rk4'].forEach(m => {
+    out[m] = [];
+    STEPS.forEach(N => { const nfe = N * EVALS[m]; if (nfe > 256) return; const xs = Float64Array.from(chx), ys = Float64Array.from(chy); integrate(path, xs, ys, N, m); out[m].push({ N, nfe, err: Math.max(meanDist(xs, ys, ref[0], ref[1]), 1e-6) }); });
+  });
+  return (chartCache[path] = out);
+}
+const SNAME = { euler: 'Euler', midpoint: 'Midpoint', rk4: 'RK4' };
+function drawChart() {
+  const data = chartData(lab.path), svg = document.getElementById('chart'), wrap = document.getElementById('chartWrap');
+  const W = Math.max(300, wrap.clientWidth), H = Math.round(Math.min(320, Math.max(220, W * 0.42)));
+  const m = { l: 56, r: 80, t: 14, b: 40 };
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const all = Object.values(data).flat(); let emin = Math.min(...all.map(d => d.err)), emax = Math.max(...all.map(d => d.err));
+  const y0 = Math.floor(Math.log10(emin)), y1 = Math.ceil(Math.log10(emax));
+  const X = n => m.l + (Math.log2(n) / 8) * (W - m.l - m.r), Y = e => m.t + (y1 - Math.log10(e)) / (y1 - y0) * (H - m.t - m.b);
+  let s = '';
+  for (let k = 0; k <= 8; k++) { const n = 2 ** k, x = X(n); s += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${H - m.b}" stroke="${C.rule}" stroke-width="1"/><text x="${x}" y="${H - m.b + 16}" fill="${C.muted}" font-size="11" font-family="JetBrains Mono, monospace" text-anchor="middle">${n}</text>`; }
+  for (let k = y0; k <= y1; k++) { const y = Y(10 ** k); s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" stroke="${C.rule}" stroke-width="1"/><text x="${m.l - 8}" y="${y + 4}" fill="${C.muted}" font-size="11" font-family="JetBrains Mono, monospace" text-anchor="end">1e${k}</text>`; }
+  s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" fill="${C.muted}" font-size="11" font-family="Inter, sans-serif" text-anchor="middle">NFE (network evaluations per sample)</text>`;
+  s += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" fill="${C.muted}" font-size="11" font-family="Inter, sans-serif" text-anchor="middle">error vs exact</text>`;
+  const col = { euler: C.s1, midpoint: C.s2, rk4: C.s3 };
+  const pts = [];
+  ['euler', 'midpoint', 'rk4'].forEach(k => {
+    const d = data[k]; if (!d.length) return;
+    s += `<polyline fill="none" stroke="${col[k]}" stroke-width="2" stroke-linejoin="round" points="${d.map(p => X(p.nfe) + ',' + Y(p.err)).join(' ')}"/>`;
+    d.forEach(p => { const cur = k === lab.solver && p.N === lab.N; s += `<circle cx="${X(p.nfe)}" cy="${Y(p.err)}" r="${cur ? 7 : 4}" fill="${col[k]}" stroke="${C.surface}" stroke-width="2"/>`; pts.push({ k, ...p, x: X(p.nfe), y: Y(p.err) }); });
+    const last = d[d.length - 1]; s += `<text x="${X(last.nfe) + 9}" y="${Y(last.err) + 4}" fill="${C.ink}" font-size="12" font-family="Inter, sans-serif">${SNAME[k]}</text>`;
+  });
+  svg.innerHTML = s;
+  document.getElementById('chartLegend').innerHTML = ['euler', 'midpoint', 'rk4'].map(k => `<span><i class="sw" style="color:${col[k]}"></i>${SNAME[k]} (${EVALS[k]} eval${EVALS[k] > 1 ? 's' : ''}/step)</span>`).join('');
+  const tip = document.getElementById('chartTip');
+  svg.onpointermove = e => {
+    const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) * W / r.width, sy = (e.clientY - r.top) * H / r.height;
+    let best = null, bd = 900; pts.forEach(p => { const d = (p.x - sx) ** 2 + (p.y - sy) ** 2; if (d < bd) { bd = d; best = p; } });
+    if (!best) { tip.hidden = true; return; }
+    tip.hidden = false; tip.textContent = `${SNAME[best.k]} · N=${best.N} · NFE=${best.nfe} · error ${best.err.toFixed(4)}`;
+    tip.style.left = best.x / W * r.width + 'px'; tip.style.top = best.y / H * r.height + 'px';
+  };
+  svg.onpointerleave = () => tip.hidden = true;
+  const rows = [];
+  STEPS.forEach(N => rows.push(`<tr><td class="n">${N}</td>${['euler', 'midpoint', 'rk4'].map(k => { const p = data[k].find(q => q.N === N); return p ? `<td class="n">${p.nfe}</td><td class="n">${p.err.toFixed(4)}</td>` : '<td class="n">–</td><td class="n">–</td>'; }).join('')}</tr>`));
+  document.getElementById('chartTable').innerHTML = `<thead><tr><th>N</th><th>Euler NFE</th><th>error</th><th>Midpoint NFE</th><th>error</th><th>RK4 NFE</th><th>error</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+}
+new ResizeObserver(() => { if (labRun) drawChart(); }).observe(document.getElementById('chartWrap'));
+
+/* ---------- theme handling & boot ---------- */
+function redrawAll() { readColors(); figs.forEach(f => f.render()); if (labRun) drawChart(); }
+readColors();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+figs.forEach(f => f.resize());
+labUpdate();
+})();
+</script>

@@ -1,0 +1,7 @@
+# tested with Python 3.13, torch 2.13 (Apple MPS), flow_matching 1.0.10
+torch>=2.1
+flow_matching>=1.0.10   # official library: github.com/facebookresearch/flow_matching (pulls torchdiffeq)
+datasets>=2.18          # Hugging Face hub, dataset ylecun/mnist
+numpy
+scipy
+matplotlib

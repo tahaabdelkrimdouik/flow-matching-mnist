@@ -1,0 +1,68 @@
+{
+  "ckpt": "checkpoints/fm_ot.pt",
+  "method": "euler",
+  "n": 2000,
+  "batch": 250,
+  "seed": 0,
+  "fid_floor": 7.840915649236194,
+  "reference": "rk4 x 128 steps on 200 samples",
+  "device": "cpu",
+  "cpu": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+  "torch": "2.9.1+cpu",
+  "threads": 4,
+  "timing": "wall clock per batch (time.perf_counter), ODE solve only; mean/std over batches",
+  "rows": [
+    {
+      "method": "euler",
+      "steps": 10,
+      "nfe": 10,
+      "ms_per_sample_mean": 67.70857975000399,
+      "ms_per_sample_std": 2.7367365869428806,
+      "timing_repeats": 8,
+      "fid": 50.299759054321385,
+      "is_": 8.91577376976467,
+      "conf": 0.9625734405070543,
+      "class_entropy": 0.9945687467145035,
+      "err_ref": 0.15848422050476074
+    },
+    {
+      "method": "euler",
+      "steps": 25,
+      "nfe": 25,
+      "ms_per_sample_mean": 196.56724600003508,
+      "ms_per_sample_std": 9.613935452664881,
+      "timing_repeats": 8,
+      "fid": 28.562651517462655,
+      "is_": 9.168450882234213,
+      "conf": 0.9714446919709444,
+      "class_entropy": 0.9962022201796108,
+      "err_ref": 0.09348797053098679
+    },
+    {
+      "method": "euler",
+      "steps": 50,
+      "nfe": 50,
+      "ms_per_sample_mean": 394.13316760002635,
+      "ms_per_sample_std": 46.506940029778164,
+      "timing_repeats": 8,
+      "fid": 24.81540992704413,
+      "is_": 9.255674395430843,
+      "conf": 0.9755518801659345,
+      "class_entropy": 0.9952560221481659,
+      "err_ref": 0.06441010534763336
+    },
+    {
+      "method": "euler",
+      "steps": 100,
+      "nfe": 100,
+      "ms_per_sample_mean": 759.5953802500153,
+      "ms_per_sample_std": 122.20573691440954,
+      "timing_repeats": 8,
+      "fid": 23.38169166698708,
+      "is_": 9.246286395164168,
+      "conf": 0.9757338033169508,
+      "class_entropy": 0.9947029088627565,
+      "err_ref": 0.031414296478033066
+    }
+  ]
+}

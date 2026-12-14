@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+data/
+logs/
+# full training checkpoints (weights + optimizer, 28 MB each); light EMA-only copies live in checkpoints/
+runs/*/ckpt.pt
